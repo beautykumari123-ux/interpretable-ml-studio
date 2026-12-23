@@ -224,4 +224,4 @@ __marimo__/
 .requirements.txt
 
 # Local dataset (download per docs/DATASET.md)
-data/raw/*.csv
+data/raw/**/*.csv
