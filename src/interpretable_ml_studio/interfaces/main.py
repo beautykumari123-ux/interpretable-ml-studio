@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from interpretable_ml_studio.core.metrics import classification_metrics
+from interpretable_ml_studio.core.models.logistic_regression import LogisticRegression
 from interpretable_ml_studio.core.splits import train_test_split_indices
 from interpretable_ml_studio.infrastructure.dataset_loader import (
     load_and_validate_employee_attrition_csv,
@@ -53,6 +55,14 @@ def run(dataset_path: Path | None = None) -> None:
         f"y_train positives: {int(y_train.sum())}, "
         f"y_test positives: {int(y_test.sum())}"
     )
+
+    model = LogisticRegression(learning_rate=0.1, max_iterations=3_000)
+    model.fit(x_train, y_train)
+    test_predictions = model.predict(x_test)
+    metrics = classification_metrics(y_test, test_predictions)
+    print("Logistic regression (test set):")
+    for name, value in metrics.items():
+        print(f"  {name}: {value:.4f}")
 
 
 def main() -> None:
