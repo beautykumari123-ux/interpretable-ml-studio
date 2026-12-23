@@ -222,3 +222,6 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 .requirements.txt
+
+# Local dataset (download per docs/DATASET.md)
+data/raw/*.csv
