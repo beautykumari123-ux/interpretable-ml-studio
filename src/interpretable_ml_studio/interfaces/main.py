@@ -7,12 +7,18 @@ from pathlib import Path
 import numpy as np
 
 from interpretable_ml_studio.application.cross_validation import k_fold_mean_metrics
+from interpretable_ml_studio.application.experiment_persistence import (
+    save_attrition_experiments,
+)
 from interpretable_ml_studio.core.metrics import classification_metrics
 from interpretable_ml_studio.core.models.decision_tree import DecisionTreeClassifier
 from interpretable_ml_studio.core.models.logistic_regression import LogisticRegression
 from interpretable_ml_studio.core.splits import train_test_split_indices
 from interpretable_ml_studio.infrastructure.dataset_loader import (
     load_and_validate_employee_attrition_csv,
+)
+from interpretable_ml_studio.infrastructure.repositories.experiment_repository import (
+    create_experiment_repository,
 )
 from interpretable_ml_studio.problems.employee_attrition.constants import (
     DATASET_FILENAME,
@@ -89,11 +95,15 @@ def run(dataset_path: Path | None = None) -> None:
 
     logistic_model = LogisticRegression(learning_rate=0.1, max_iterations=3_000)
     logistic_model.fit(x_train, y_train)
-    _print_test_metrics("Logistic regression", y_test, logistic_model.predict(x_test))
+    logistic_test_predictions = logistic_model.predict(x_test)
+    logistic_holdout_metrics = classification_metrics(y_test, logistic_test_predictions)
+    _print_test_metrics("Logistic regression", y_test, logistic_test_predictions)
 
     tree_model = DecisionTreeClassifier(max_depth=5, min_samples_split=10)
     tree_model.fit(x_train, y_train)
-    _print_test_metrics("Decision tree", y_test, tree_model.predict(x_test))
+    tree_test_predictions = tree_model.predict(x_test)
+    tree_holdout_metrics = classification_metrics(y_test, tree_test_predictions)
+    _print_test_metrics("Decision tree", y_test, tree_test_predictions)
 
     top_importances = _top_feature_importances(
         preprocessor.feature_names,
@@ -133,6 +143,33 @@ def run(dataset_path: Path | None = None) -> None:
     print()
     _print_mean_metrics("Logistic regression", logistic_cv, fold_count)
     _print_mean_metrics("Decision tree", tree_cv, fold_count)
+
+    _try_persist_experiments(
+        train_size=len(train_idx),
+        test_size=len(test_idx),
+        logistic_holdout_metrics=logistic_holdout_metrics,
+        tree_holdout_metrics=tree_holdout_metrics,
+        logistic_cv_metrics=logistic_cv,
+        tree_cv_metrics=tree_cv,
+        logistic_feature_insights=top_coefficients,
+        tree_feature_insights=top_importances,
+        fold_count=fold_count,
+    )
+
+
+def _try_persist_experiments(**kwargs) -> None:
+    repository = create_experiment_repository()
+    if repository is None:
+        print(
+            "\nMySQL: skipped (set MYSQL_DATABASE in .env — see docs/MYSQL_SETUP.md)."
+        )
+        return
+    try:
+        experiment_ids = save_attrition_experiments(repository, **kwargs)
+    except Exception as error:
+        print(f"\nMySQL: failed to save experiments ({error}).")
+        return
+    print(f"\nMySQL: saved experiments with ids {experiment_ids}.")
 
 
 def main() -> None:

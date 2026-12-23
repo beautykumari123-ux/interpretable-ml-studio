@@ -13,9 +13,11 @@ pip install -e .
 
 Download `WA_Fn-UseC_-HR-Employee-Attrition.csv` into `data/raw/` (see [docs/DATASET.md](docs/DATASET.md)).
 
-## Smoke load
+## Run training + evaluation
 
 ```powershell
 python -m interpretable_ml_studio
 pytest tests/unit -v
 ```
+
+Optional: copy `.env` from `docs/MYSQL_SETUP.md` to persist experiment runs in MySQL.
