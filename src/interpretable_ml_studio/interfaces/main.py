@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from interpretable_ml_studio.core.metrics import classification_metrics
+from interpretable_ml_studio.core.models.decision_tree import DecisionTreeClassifier
 from interpretable_ml_studio.core.models.logistic_regression import LogisticRegression
 from interpretable_ml_studio.core.splits import train_test_split_indices
 from interpretable_ml_studio.infrastructure.dataset_loader import (
@@ -19,6 +20,27 @@ from interpretable_ml_studio.problems.employee_attrition.constants import (
 from interpretable_ml_studio.problems.employee_attrition.preprocessor import (
     AttritionPreprocessor,
 )
+
+
+def _print_test_metrics(
+    model_name: str,
+    y_true,
+    y_pred,
+) -> None:
+    metrics = classification_metrics(y_true, y_pred)
+    print(f"{model_name} (test set):")
+    for name, value in metrics.items():
+        print(f"  {name}: {value:.4f}")
+
+
+def _top_feature_importances(
+    feature_names: list[str],
+    importances,
+    limit: int,
+) -> list[tuple[str, float]]:
+    pairs = list(zip(feature_names, importances, strict=True))
+    pairs.sort(key=lambda item: item[1], reverse=True)
+    return pairs[:limit]
 
 
 def default_dataset_path() -> Path:
@@ -56,13 +78,22 @@ def run(dataset_path: Path | None = None) -> None:
         f"y_test positives: {int(y_test.sum())}"
     )
 
-    model = LogisticRegression(learning_rate=0.1, max_iterations=3_000)
-    model.fit(x_train, y_train)
-    test_predictions = model.predict(x_test)
-    metrics = classification_metrics(y_test, test_predictions)
-    print("Logistic regression (test set):")
-    for name, value in metrics.items():
-        print(f"  {name}: {value:.4f}")
+    logistic_model = LogisticRegression(learning_rate=0.1, max_iterations=3_000)
+    logistic_model.fit(x_train, y_train)
+    _print_test_metrics("Logistic regression", y_test, logistic_model.predict(x_test))
+
+    tree_model = DecisionTreeClassifier(max_depth=5, min_samples_split=10)
+    tree_model.fit(x_train, y_train)
+    _print_test_metrics("Decision tree", y_test, tree_model.predict(x_test))
+
+    top_importances = _top_feature_importances(
+        preprocessor.feature_names,
+        tree_model.feature_importances_,
+        limit=5,
+    )
+    print("Top decision-tree importances:")
+    for name, score in top_importances:
+        print(f"  {name}: {score:.4f}")
 
 
 def main() -> None:
