@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
+
+from interpretable_ml_studio.application.cross_validation import k_fold_mean_metrics
 from interpretable_ml_studio.core.metrics import classification_metrics
 from interpretable_ml_studio.core.models.decision_tree import DecisionTreeClassifier
 from interpretable_ml_studio.core.models.logistic_regression import LogisticRegression
@@ -29,6 +32,12 @@ def _print_test_metrics(
 ) -> None:
     metrics = classification_metrics(y_true, y_pred)
     print(f"{model_name} (test set):")
+    for name, value in metrics.items():
+        print(f"  {name}: {value:.4f}")
+
+
+def _print_mean_metrics(model_name: str, metrics: dict[str, float], fold_count: int) -> None:
+    print(f"{model_name} ({fold_count}-fold CV mean):")
     for name, value in metrics.items():
         print(f"  {name}: {value:.4f}")
 
@@ -94,6 +103,36 @@ def run(dataset_path: Path | None = None) -> None:
     print("Top decision-tree importances:")
     for name, score in top_importances:
         print(f"  {name}: {score:.4f}")
+
+    top_coefficients = _top_feature_importances(
+        preprocessor.feature_names,
+        np.abs(logistic_model.coef_),
+        limit=5,
+    )
+    print("Top logistic regression |coefficients|:")
+    for name, score in top_coefficients:
+        print(f"  {name}: {score:.4f}")
+
+    fold_count = 5
+    logistic_cv = k_fold_mean_metrics(
+        frame,
+        classifier_factory=lambda: LogisticRegression(
+            learning_rate=0.1, max_iterations=3_000
+        ),
+        n_splits=fold_count,
+        random_seed=42,
+    )
+    tree_cv = k_fold_mean_metrics(
+        frame,
+        classifier_factory=lambda: DecisionTreeClassifier(
+            max_depth=5, min_samples_split=10
+        ),
+        n_splits=fold_count,
+        random_seed=42,
+    )
+    print()
+    _print_mean_metrics("Logistic regression", logistic_cv, fold_count)
+    _print_mean_metrics("Decision tree", tree_cv, fold_count)
 
 
 def main() -> None:
