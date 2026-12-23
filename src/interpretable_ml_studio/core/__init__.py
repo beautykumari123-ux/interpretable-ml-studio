@@ -1,0 +1,1 @@
+"""Domain logic without file I/O or third-party ML frameworks."""
