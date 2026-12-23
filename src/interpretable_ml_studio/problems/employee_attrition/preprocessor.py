@@ -1,0 +1,122 @@
+"""Fit/transform pipeline: DataFrame with 18 features -> NumPy X and y."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from interpretable_ml_studio.core.target_encoding import encode_attrition
+from interpretable_ml_studio.problems.employee_attrition.constants import (
+    FEATURE_COLUMNS,
+    TARGET_COLUMN,
+)
+from interpretable_ml_studio.problems.employee_attrition.feature_groups import (
+    CATEGORICAL_FEATURE_COLUMNS,
+    NUMERIC_FEATURE_COLUMNS,
+)
+
+_NOT_FITTED_MESSAGE = "Call fit before transform."
+
+
+class AttritionPreprocessor:
+    """Learn scaling and category levels on training data, then emit NumPy arrays."""
+
+    def __init__(self) -> None:
+        self._numeric_means: dict[str, float] = {}
+        self._numeric_stds: dict[str, float] = {}
+        self._category_levels: dict[str, tuple[str, ...]] = {}
+        self._feature_names: list[str] = []
+        self._is_fitted = False
+
+    @property
+    def feature_names(self) -> list[str]:
+        if not self._is_fitted:
+            raise RuntimeError(_NOT_FITTED_MESSAGE)
+        return list(self._feature_names)
+
+    def fit(self, frame: pd.DataFrame) -> AttritionPreprocessor:
+        self._validate_required_columns(frame)
+        self._fit_numeric_scaler(frame)
+        self._fit_categorical_levels(frame)
+        self._feature_names = self._build_feature_name_list()
+        self._is_fitted = True
+        return self
+
+    def transform(self, frame: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+        if not self._is_fitted:
+            raise RuntimeError(_NOT_FITTED_MESSAGE)
+        self._validate_required_columns(frame)
+
+        numeric_block = self._transform_numeric_block(frame)
+        categorical_block = self._transform_categorical_block(frame)
+        features = np.hstack([numeric_block, categorical_block])
+        labels = encode_attrition(frame[TARGET_COLUMN].tolist())
+        return features.astype(np.float64, copy=False), labels
+
+    def fit_transform(self, frame: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+        return self.fit(frame).transform(frame)
+
+    def _validate_required_columns(self, frame: pd.DataFrame) -> None:
+        missing = [
+            column
+            for column in list(FEATURE_COLUMNS) + [TARGET_COLUMN]
+            if column not in frame.columns
+        ]
+        if missing:
+            raise ValueError(
+                "Preprocessor input is missing columns: " + ", ".join(missing)
+            )
+
+    def _fit_numeric_scaler(self, frame: pd.DataFrame) -> None:
+        self._numeric_means = {}
+        self._numeric_stds = {}
+        for column in NUMERIC_FEATURE_COLUMNS:
+            values = frame[column].astype(np.float64)
+            mean = float(values.mean())
+            std = float(values.std(ddof=0))
+            if std == 0.0:
+                std = 1.0
+            self._numeric_means[column] = mean
+            self._numeric_stds[column] = std
+
+    def _fit_categorical_levels(self, frame: pd.DataFrame) -> None:
+        self._category_levels = {}
+        for column in CATEGORICAL_FEATURE_COLUMNS:
+            levels = tuple(sorted(frame[column].astype(str).unique().tolist()))
+            self._category_levels[column] = levels
+
+    def _build_feature_name_list(self) -> list[str]:
+        names = list(NUMERIC_FEATURE_COLUMNS)
+        for column in CATEGORICAL_FEATURE_COLUMNS:
+            for level in self._category_levels[column]:
+                names.append(f"{column}_{level}")
+        return names
+
+    def _transform_numeric_block(self, frame: pd.DataFrame) -> np.ndarray:
+        columns = []
+        for column in NUMERIC_FEATURE_COLUMNS:
+            values = frame[column].astype(np.float64).to_numpy()
+            scaled = (values - self._numeric_means[column]) / self._numeric_stds[column]
+            columns.append(scaled.reshape(-1, 1))
+        return np.hstack(columns)
+
+    def _transform_categorical_block(self, frame: pd.DataFrame) -> np.ndarray:
+        blocks: list[np.ndarray] = []
+        for column in CATEGORICAL_FEATURE_COLUMNS:
+            blocks.append(self._one_hot_column(frame[column], column))
+        return np.hstack(blocks)
+
+    def _one_hot_column(self, series: pd.Series, column_name: str) -> np.ndarray:
+        levels = self._category_levels[column_name]
+        strings = series.astype(str).tolist()
+        unknown = sorted({value for value in strings if value not in levels})
+        if unknown:
+            raise ValueError(
+                f"Unknown categories in {column_name}: " + ", ".join(unknown)
+            )
+
+        level_index = {level: index for index, level in enumerate(levels)}
+        matrix = np.zeros((len(strings), len(levels)), dtype=np.float64)
+        for row_index, value in enumerate(strings):
+            matrix[row_index, level_index[value]] = 1.0
+        return matrix

@@ -14,3 +14,9 @@ Place the CSV in `data/raw/` before running:
 ```powershell
 python -m interpretable_ml_studio
 ```
+
+## Preprocessing (18 → model matrix)
+
+`AttritionPreprocessor` z-scores 16 numeric features and one-hot encodes `OverTime` and
+`BusinessTravel`. The smoke CLI fits on the full dataset for convenience; training code must
+`fit` on the train split only to avoid leakage.
