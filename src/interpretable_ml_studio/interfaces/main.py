@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from interpretable_ml_studio.core.splits import train_test_split_indices
 from interpretable_ml_studio.infrastructure.dataset_loader import (
     load_and_validate_employee_attrition_csv,
 )
@@ -31,15 +32,27 @@ def run(dataset_path: Path | None = None) -> None:
         required_columns=REQUIRED_COLUMNS,
         expected_row_count=EXPECTED_ROW_COUNT,
     )
-    # Smoke only: fit on full data. Training modules must fit on train split only.
-    features, labels = AttritionPreprocessor().fit_transform(frame)
+    train_idx, test_idx = train_test_split_indices(
+        n_samples=len(frame), test_ratio=0.2, random_seed=42
+    )
+    train_frame = frame.iloc[train_idx].reset_index(drop=True)
+    test_frame = frame.iloc[test_idx].reset_index(drop=True)
+
+    preprocessor = AttritionPreprocessor()
+    preprocessor.fit(train_frame)
+    x_train, y_train = preprocessor.transform(train_frame)
+    x_test, y_test = preprocessor.transform(test_frame)
 
     print(f"Loaded: {path}")
     print(f"Shape: {frame.shape[0]} rows, {frame.shape[1]} columns")
     print("Attrition counts:")
     print(frame[TARGET_COLUMN].value_counts().to_string())
-    print(f"Feature matrix X: {features.shape}, dtype={features.dtype}")
-    print(f"Labels y: n={len(labels)}, positives={int(labels.sum())}")
+    print(f"Train rows: {len(train_idx)}, test rows: {len(test_idx)}")
+    print(f"X_train: {x_train.shape}, X_test: {x_test.shape}")
+    print(
+        f"y_train positives: {int(y_train.sum())}, "
+        f"y_test positives: {int(y_test.sum())}"
+    )
 
 
 def main() -> None:
