@@ -1,0 +1,20 @@
+{
+  "MonthlyIncome": 5000,
+  "PercentSalaryHike": 11,
+  "StockOptionLevel": 0,
+  "OverTime": "Yes",
+  "WorkLifeBalance": 3,
+  "BusinessTravel": "Travel_Rarely",
+  "YearsSinceLastPromotion": 1,
+  "YearsInCurrentRole": 2,
+  "TrainingTimesLastYear": 3,
+  "JobLevel": 1,
+  "JobSatisfaction": 3,
+  "EnvironmentSatisfaction": 3,
+  "JobInvolvement": 3,
+  "RelationshipSatisfaction": 3,
+  "YearsAtCompany": 5,
+  "TotalWorkingYears": 6,
+  "YearsWithCurrManager": 3,
+  "DistanceFromHome": 10
+}

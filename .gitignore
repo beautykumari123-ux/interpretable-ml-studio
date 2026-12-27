@@ -225,3 +225,8 @@ __marimo__/
 
 # Local dataset (download per docs/DATASET.md)
 data/raw/**/*.csv
+
+# Generated experiment reports (keep reports/.gitkeep)
+reports/*.html
+reports/*.md
+!reports/.gitkeep

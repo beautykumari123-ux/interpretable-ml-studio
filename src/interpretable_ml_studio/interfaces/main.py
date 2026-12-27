@@ -10,12 +10,16 @@ from interpretable_ml_studio.application.cross_validation import k_fold_mean_met
 from interpretable_ml_studio.application.experiment_persistence import (
     save_attrition_experiments,
 )
+from interpretable_ml_studio.application.experiment_report import build_experiment_report
 from interpretable_ml_studio.core.metrics import classification_metrics
 from interpretable_ml_studio.core.models.decision_tree import DecisionTreeClassifier
 from interpretable_ml_studio.core.models.logistic_regression import LogisticRegression
 from interpretable_ml_studio.core.splits import train_test_split_indices
 from interpretable_ml_studio.infrastructure.dataset_loader import (
     load_and_validate_employee_attrition_csv,
+)
+from interpretable_ml_studio.infrastructure.report_writers.experiment_report_writer import (
+    write_experiment_reports,
 )
 from interpretable_ml_studio.infrastructure.repositories.experiment_repository import (
     create_experiment_repository,
@@ -144,7 +148,7 @@ def run(dataset_path: Path | None = None) -> None:
     _print_mean_metrics("Logistic regression", logistic_cv, fold_count)
     _print_mean_metrics("Decision tree", tree_cv, fold_count)
 
-    _try_persist_experiments(
+    experiment_ids = _try_persist_experiments(
         train_size=len(train_idx),
         test_size=len(test_idx),
         logistic_holdout_metrics=logistic_holdout_metrics,
@@ -156,20 +160,45 @@ def run(dataset_path: Path | None = None) -> None:
         fold_count=fold_count,
     )
 
+    attrition_counts = frame[TARGET_COLUMN].value_counts()
+    report = build_experiment_report(
+        dataset_path=str(path),
+        dataset_rows=frame.shape[0],
+        attrition_yes_count=int(attrition_counts.get("Yes", 0)),
+        attrition_no_count=int(attrition_counts.get("No", 0)),
+        train_rows=len(train_idx),
+        test_rows=len(test_idx),
+        feature_count=x_train.shape[1],
+        fold_count=fold_count,
+        logistic_holdout_metrics=logistic_holdout_metrics,
+        tree_holdout_metrics=tree_holdout_metrics,
+        logistic_cv_metrics=logistic_cv,
+        tree_cv_metrics=tree_cv,
+        logistic_feature_insights=top_coefficients,
+        tree_feature_insights=top_importances,
+        mysql_experiment_ids=experiment_ids,
+    )
+    reports_directory = default_dataset_path().parents[2] / "reports"
+    markdown_path, html_path = write_experiment_reports(report, reports_directory)
+    print(f"\nReport: {markdown_path}")
+    print(f"Report: {html_path}")
+    print(f"Report (latest): {reports_directory / 'latest_report.html'}")
 
-def _try_persist_experiments(**kwargs) -> None:
+
+def _try_persist_experiments(**kwargs) -> list[int] | None:
     repository = create_experiment_repository()
     if repository is None:
         print(
             "\nMySQL: skipped (set MYSQL_DATABASE in .env — see docs/MYSQL_SETUP.md)."
         )
-        return
+        return None
     try:
         experiment_ids = save_attrition_experiments(repository, **kwargs)
     except Exception as error:
         print(f"\nMySQL: failed to save experiments ({error}).")
-        return
+        return None
     print(f"\nMySQL: saved experiments with ids {experiment_ids}.")
+    return experiment_ids
 
 
 def main() -> None:
