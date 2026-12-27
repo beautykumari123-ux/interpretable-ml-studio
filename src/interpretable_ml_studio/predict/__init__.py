@@ -1,0 +1,1 @@
+"""Prediction entrypoint package."""

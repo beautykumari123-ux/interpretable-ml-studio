@@ -42,26 +42,36 @@ class AttritionPreprocessor:
         self._is_fitted = True
         return self
 
+    def transform_features(self, frame: pd.DataFrame) -> np.ndarray:
+        """Map feature columns to a model matrix without requiring the target."""
+        if not self._is_fitted:
+            raise RuntimeError(_NOT_FITTED_MESSAGE)
+        self._validate_feature_columns(frame)
+        numeric_block = self._transform_numeric_block(frame)
+        categorical_block = self._transform_categorical_block(frame)
+        features = np.hstack([numeric_block, categorical_block])
+        return features.astype(np.float64, copy=False)
+
     def transform(self, frame: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
         if not self._is_fitted:
             raise RuntimeError(_NOT_FITTED_MESSAGE)
         self._validate_required_columns(frame)
-
-        numeric_block = self._transform_numeric_block(frame)
-        categorical_block = self._transform_categorical_block(frame)
-        features = np.hstack([numeric_block, categorical_block])
+        features = self.transform_features(frame)
         labels = encode_attrition(frame[TARGET_COLUMN].tolist())
-        return features.astype(np.float64, copy=False), labels
+        return features, labels
 
     def fit_transform(self, frame: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
         return self.fit(frame).transform(frame)
 
     def _validate_required_columns(self, frame: pd.DataFrame) -> None:
-        missing = [
-            column
-            for column in list(FEATURE_COLUMNS) + [TARGET_COLUMN]
-            if column not in frame.columns
-        ]
+        self._validate_feature_columns(frame)
+        if TARGET_COLUMN not in frame.columns:
+            raise ValueError(
+                "Preprocessor input is missing columns: " + TARGET_COLUMN
+            )
+
+    def _validate_feature_columns(self, frame: pd.DataFrame) -> None:
+        missing = [column for column in FEATURE_COLUMNS if column not in frame.columns]
         if missing:
             raise ValueError(
                 "Preprocessor input is missing columns: " + ", ".join(missing)
