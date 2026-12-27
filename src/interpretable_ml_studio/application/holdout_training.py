@@ -61,6 +61,17 @@ def train_decision_tree_holdout(
     return preprocessor, model, train_frame, test_frame
 
 
+def train_holdout_classifier(frame: pd.DataFrame, algorithm: str):
+    """Return fitted preprocessor and model for the standard attrition holdout."""
+    if algorithm == "logistic_regression":
+        preprocessor, model, _, _ = train_logistic_regression_holdout(frame)
+        return preprocessor, model
+    if algorithm == "decision_tree":
+        preprocessor, model, _, _ = train_decision_tree_holdout(frame)
+        return preprocessor, model
+    raise ValueError(f"Unsupported algorithm: {algorithm!r}")
+
+
 def _holdout_frames(
     frame: pd.DataFrame,
     test_ratio: float,

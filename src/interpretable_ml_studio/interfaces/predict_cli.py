@@ -3,26 +3,27 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
-import pandas as pd
-
+from interpretable_ml_studio.application.attrition_predict_workflow import (
+    predict_attrition_holdout,
+)
 from interpretable_ml_studio.application.attrition_prediction import (
     predict_attrition_from_feature_dict,
-    predict_attrition_from_features,
 )
-from interpretable_ml_studio.application.holdout_training import (
-    train_decision_tree_holdout,
-    train_logistic_regression_holdout,
+from interpretable_ml_studio.application.employee_feature_input import (
+    feature_rows_from_interactive_prompt,
+    feature_rows_from_json_file,
+    feature_rows_from_row_index,
+    validate_feature_dict,
 )
+from interpretable_ml_studio.application.holdout_training import train_holdout_classifier
 from interpretable_ml_studio.infrastructure.dataset_loader import (
     load_and_validate_employee_attrition_csv,
 )
 from interpretable_ml_studio.interfaces.main import default_dataset_path
 from interpretable_ml_studio.problems.employee_attrition.constants import (
     EXPECTED_ROW_COUNT,
-    FEATURE_COLUMNS,
     REQUIRED_COLUMNS,
     TARGET_COLUMN,
 )
@@ -35,14 +36,10 @@ def main(argv: list[str] | None = None) -> None:
         required_columns=REQUIRED_COLUMNS,
         expected_row_count=EXPECTED_ROW_COUNT,
     )
-    feature_rows = _load_feature_rows(arguments, frame)
-
-    if arguments.algorithm == "logistic_regression":
-        preprocessor, model, _, _ = train_logistic_regression_holdout(frame)
-    else:
-        preprocessor, model, _, _ = train_decision_tree_holdout(frame)
-
-    predictions = predict_attrition_from_features(feature_rows, preprocessor, model)
+    feature_rows = _resolve_feature_rows(arguments, frame)
+    predictions = predict_attrition_holdout(
+        frame, feature_rows, arguments.algorithm
+    )
     _print_predictions(feature_rows, predictions, show_actual=arguments.show_actual)
 
 
@@ -57,11 +54,9 @@ def predict_single_employee(
         required_columns=REQUIRED_COLUMNS,
         expected_row_count=EXPECTED_ROW_COUNT,
     )
-    if algorithm == "logistic_regression":
-        preprocessor, model, _, _ = train_logistic_regression_holdout(frame)
-    else:
-        preprocessor, model, _, _ = train_decision_tree_holdout(frame)
-    return predict_attrition_from_feature_dict(features, preprocessor, model)
+    preprocessor, model = train_holdout_classifier(frame, algorithm)
+    validated = validate_feature_dict(features)
+    return predict_attrition_from_feature_dict(validated, preprocessor, model)
 
 
 def _parse_arguments(argv: list[str] | None) -> argparse.Namespace:
@@ -90,6 +85,11 @@ def _parse_arguments(argv: list[str] | None) -> argparse.Namespace:
         type=Path,
         help="JSON file with one object containing the 18 feature fields.",
     )
+    source.add_argument(
+        "--interactive",
+        action="store_true",
+        help="Type the 18 feature values at prompts (uses CSV for allowed categories).",
+    )
     parser.add_argument(
         "--show-actual",
         action="store_true",
@@ -98,20 +98,21 @@ def _parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _load_feature_rows(
+def _resolve_feature_rows(
     arguments: argparse.Namespace,
     frame: pd.DataFrame,
 ) -> pd.DataFrame:
     if arguments.row_index is not None:
-        if arguments.row_index < 0 or arguments.row_index >= len(frame):
-            raise ValueError(f"row-index must be between 0 and {len(frame) - 1}.")
-        row = frame.iloc[[arguments.row_index]].copy()
-        if not arguments.show_actual:
-            row = row[list(FEATURE_COLUMNS)]
-        return row.reset_index(drop=True)
-
-    payload = json.loads(arguments.features_json.read_text(encoding="utf-8"))
-    return pd.DataFrame([payload])
+        return feature_rows_from_row_index(
+            frame,
+            arguments.row_index,
+            include_target=arguments.show_actual,
+        )
+    if arguments.features_json is not None:
+        return feature_rows_from_json_file(arguments.features_json)
+    if arguments.interactive:
+        return feature_rows_from_interactive_prompt(frame)
+    raise RuntimeError("No feature input source selected.")
 
 
 def _print_predictions(
