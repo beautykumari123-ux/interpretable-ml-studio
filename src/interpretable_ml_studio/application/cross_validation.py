@@ -9,7 +9,8 @@ import numpy as np
 import pandas as pd
 
 from interpretable_ml_studio.core.metrics import classification_metrics
-from interpretable_ml_studio.core.splits import k_fold_indices
+from interpretable_ml_studio.core.splits import stratified_k_fold_indices
+from interpretable_ml_studio.problems.employee_attrition.constants import TARGET_COLUMN
 from interpretable_ml_studio.problems.employee_attrition.preprocessor import (
     AttritionPreprocessor,
 )
@@ -30,11 +31,11 @@ def k_fold_mean_metrics(
     n_splits: int = 5,
     random_seed: int = 42,
 ) -> dict[str, float]:
-    """Run manual K-fold CV; return mean classification metrics across folds."""
-    folds = k_fold_indices(
-        n_samples=len(frame),
+    """Run stratified K-fold CV; return mean classification metrics across folds."""
+    labels = frame[TARGET_COLUMN].to_numpy()
+    folds = stratified_k_fold_indices(
+        labels=labels,
         n_splits=n_splits,
-        shuffle=True,
         random_seed=random_seed,
     )
     fold_metrics: list[dict[str, float]] = []

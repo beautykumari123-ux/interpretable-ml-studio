@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -353,7 +354,7 @@ def _render_html(report: ExperimentReportData) -> str:
 
     <section class="panel">
       <h2>Run metadata</h2>
-      <p class="meta-line"><strong>Dataset path:</strong> {report.dataset_path}</p>
+      <p class="meta-line"><strong>Dataset path:</strong> {html.escape(report.dataset_path)}</p>
       <p class="meta-line"><strong>Stored in MySQL:</strong> {"Yes" if report.mysql_experiment_ids else "No (.env not configured or save failed)"}</p>
       {mysql_badges}
     </section>
@@ -426,12 +427,12 @@ def _html_comparison_table(
 
 def _html_model_card(model: ModelEvaluationSection, fold_count: int) -> str:
     hyperparameter_items = "".join(
-        f"<li><code>{name}</code> &nbsp;{value}</li>"
+        f"<li><code>{html.escape(name)}</code> &nbsp;{html.escape(value)}</li>"
         for name, value in model.hyperparameters.items()
     )
     return f"""
       <article class="model-card">
-        <h3>{model.algorithm}</h3>
+        <h3>{html.escape(model.algorithm)}</h3>
         <ul class="param-list">{hyperparameter_items}</ul>
         <h3>Top feature insights</h3>
         {_html_feature_bars(model.top_feature_insights)}
@@ -450,7 +451,7 @@ def _html_feature_bars(insights: list[tuple[str, float]]) -> str:
             f"""
         <div class="bar-row">
           <div class="bar-label">
-            <code>{feature_name}</code>
+            <code>{html.escape(feature_name)}</code>
             <span>{score:.4f}</span>
           </div>
           <div class="bar-track">

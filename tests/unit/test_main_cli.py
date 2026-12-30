@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from interpretable_ml_studio.application import holdout_training
 from interpretable_ml_studio.core.models.decision_tree import DecisionTreeClassifier
 from interpretable_ml_studio.core.models.logistic_regression import LogisticRegression
 from interpretable_ml_studio.infrastructure.repositories.experiment_repository import (
@@ -61,6 +62,10 @@ def test_run_trains_evaluates_and_writes_report(
     monkeypatch.setattr(training_main, "LogisticRegression", _FastLogisticRegression)
     monkeypatch.setattr(
         training_main, "DecisionTreeClassifier", _FastDecisionTreeClassifier
+    )
+    monkeypatch.setattr(holdout_training, "LogisticRegression", _FastLogisticRegression)
+    monkeypatch.setattr(
+        holdout_training, "DecisionTreeClassifier", _FastDecisionTreeClassifier
     )
     monkeypatch.setattr(training_main, "default_dataset_path", lambda: dataset_path)
 

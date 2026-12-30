@@ -34,6 +34,25 @@ def test_validate_feature_dict_requires_all_columns() -> None:
         validate_feature_dict({"MonthlyIncome": 1})
 
 
+def test_validate_feature_dict_rejects_non_numeric_values() -> None:
+    frame = _mini_frame()
+    payload = frame.iloc[0][list(FEATURE_COLUMNS)].to_dict()
+    payload["MonthlyIncome"] = "not-a-number"
+    with pytest.raises(ValueError, match="MonthlyIncome must be a number"):
+        validate_feature_dict(payload)
+
+
+def test_feature_rows_from_row_index_rejects_disallowed_indices() -> None:
+    frame = _mini_frame()
+    with pytest.raises(ValueError, match="holdout test split"):
+        feature_rows_from_row_index(
+            frame,
+            0,
+            include_target=False,
+            allowed_indices={1},
+        )
+
+
 def test_feature_rows_from_row_index_strips_target_by_default() -> None:
     frame = _mini_frame()
     rows = feature_rows_from_row_index(frame, 0, include_target=False)

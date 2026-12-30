@@ -1,4 +1,4 @@
-"""Smoke entrypoint: load dataset and print basic summary."""
+"""Training CLI: holdout evaluation, stratified CV, MySQL persistence, reports."""
 
 from __future__ import annotations
 
@@ -11,10 +11,10 @@ from interpretable_ml_studio.application.experiment_persistence import (
     save_attrition_experiments,
 )
 from interpretable_ml_studio.application.experiment_report import build_experiment_report
+from interpretable_ml_studio.application.holdout_training import train_attrition_holdout
 from interpretable_ml_studio.core.metrics import classification_metrics
 from interpretable_ml_studio.core.models.decision_tree import DecisionTreeClassifier
 from interpretable_ml_studio.core.models.logistic_regression import LogisticRegression
-from interpretable_ml_studio.core.splits import train_test_split_indices
 from interpretable_ml_studio.infrastructure.dataset_loader import (
     load_and_validate_employee_attrition_csv,
 )
@@ -30,8 +30,10 @@ from interpretable_ml_studio.problems.employee_attrition.constants import (
     REQUIRED_COLUMNS,
     TARGET_COLUMN,
 )
-from interpretable_ml_studio.problems.employee_attrition.preprocessor import (
-    AttritionPreprocessor,
+from interpretable_ml_studio.problems.employee_attrition.hyperparameters import (
+    DECISION_TREE_HYPERPARAMETERS,
+    EVALUATION_HYPERPARAMETERS,
+    LOGISTIC_HYPERPARAMETERS,
 )
 
 
@@ -75,43 +77,35 @@ def run(dataset_path: Path | None = None) -> None:
         required_columns=REQUIRED_COLUMNS,
         expected_row_count=EXPECTED_ROW_COUNT,
     )
-    train_idx, test_idx = train_test_split_indices(
-        n_samples=len(frame), test_ratio=0.2, random_seed=42
-    )
-    train_frame = frame.iloc[train_idx].reset_index(drop=True)
-    test_frame = frame.iloc[test_idx].reset_index(drop=True)
-
-    preprocessor = AttritionPreprocessor()
-    preprocessor.fit(train_frame)
-    x_train, y_train = preprocessor.transform(train_frame)
-    x_test, y_test = preprocessor.transform(test_frame)
+    holdout = train_attrition_holdout(frame)
+    x_train, y_train = holdout.preprocessor.transform(holdout.train_frame)
+    x_test, y_test = holdout.preprocessor.transform(holdout.test_frame)
 
     print(f"Loaded: {path}")
     print(f"Shape: {frame.shape[0]} rows, {frame.shape[1]} columns")
     print("Attrition counts:")
     print(frame[TARGET_COLUMN].value_counts().to_string())
-    print(f"Train rows: {len(train_idx)}, test rows: {len(test_idx)}")
+    print(
+        f"Train rows: {len(holdout.train_indices)}, "
+        f"test rows: {len(holdout.test_indices)}"
+    )
     print(f"X_train: {x_train.shape}, X_test: {x_test.shape}")
     print(
         f"y_train positives: {int(y_train.sum())}, "
         f"y_test positives: {int(y_test.sum())}"
     )
 
-    logistic_model = LogisticRegression(learning_rate=0.1, max_iterations=3_000)
-    logistic_model.fit(x_train, y_train)
-    logistic_test_predictions = logistic_model.predict(x_test)
+    logistic_test_predictions = holdout.logistic_model.predict(x_test)
     logistic_holdout_metrics = classification_metrics(y_test, logistic_test_predictions)
     _print_test_metrics("Logistic regression", y_test, logistic_test_predictions)
 
-    tree_model = DecisionTreeClassifier(max_depth=5, min_samples_split=10)
-    tree_model.fit(x_train, y_train)
-    tree_test_predictions = tree_model.predict(x_test)
+    tree_test_predictions = holdout.tree_model.predict(x_test)
     tree_holdout_metrics = classification_metrics(y_test, tree_test_predictions)
     _print_test_metrics("Decision tree", y_test, tree_test_predictions)
 
     top_importances = _top_feature_importances(
-        preprocessor.feature_names,
-        tree_model.feature_importances_,
+        holdout.preprocessor.feature_names,
+        holdout.tree_model.feature_importances_,
         limit=5,
     )
     print("Top decision-tree importances:")
@@ -119,38 +113,40 @@ def run(dataset_path: Path | None = None) -> None:
         print(f"  {name}: {score:.4f}")
 
     top_coefficients = _top_feature_importances(
-        preprocessor.feature_names,
-        np.abs(logistic_model.coef_),
+        holdout.preprocessor.feature_names,
+        np.abs(holdout.logistic_model.coef_),
         limit=5,
     )
     print("Top logistic regression |coefficients|:")
     for name, score in top_coefficients:
         print(f"  {name}: {score:.4f}")
 
-    fold_count = 5
+    fold_count = EVALUATION_HYPERPARAMETERS.fold_count
     logistic_cv = k_fold_mean_metrics(
-        frame,
+        holdout.train_frame,
         classifier_factory=lambda: LogisticRegression(
-            learning_rate=0.1, max_iterations=3_000
+            learning_rate=LOGISTIC_HYPERPARAMETERS.learning_rate,
+            max_iterations=LOGISTIC_HYPERPARAMETERS.max_iterations,
         ),
         n_splits=fold_count,
-        random_seed=42,
+        random_seed=EVALUATION_HYPERPARAMETERS.random_seed,
     )
     tree_cv = k_fold_mean_metrics(
-        frame,
+        holdout.train_frame,
         classifier_factory=lambda: DecisionTreeClassifier(
-            max_depth=5, min_samples_split=10
+            max_depth=DECISION_TREE_HYPERPARAMETERS.max_depth,
+            min_samples_split=DECISION_TREE_HYPERPARAMETERS.min_samples_split,
         ),
         n_splits=fold_count,
-        random_seed=42,
+        random_seed=EVALUATION_HYPERPARAMETERS.random_seed,
     )
     print()
     _print_mean_metrics("Logistic regression", logistic_cv, fold_count)
     _print_mean_metrics("Decision tree", tree_cv, fold_count)
 
     experiment_ids = _try_persist_experiments(
-        train_size=len(train_idx),
-        test_size=len(test_idx),
+        train_size=len(holdout.train_indices),
+        test_size=len(holdout.test_indices),
         logistic_holdout_metrics=logistic_holdout_metrics,
         tree_holdout_metrics=tree_holdout_metrics,
         logistic_cv_metrics=logistic_cv,
@@ -166,8 +162,8 @@ def run(dataset_path: Path | None = None) -> None:
         dataset_rows=frame.shape[0],
         attrition_yes_count=int(attrition_counts.get("Yes", 0)),
         attrition_no_count=int(attrition_counts.get("No", 0)),
-        train_rows=len(train_idx),
-        test_rows=len(test_idx),
+        train_rows=len(holdout.train_indices),
+        test_rows=len(holdout.test_indices),
         feature_count=x_train.shape[1],
         fold_count=fold_count,
         logistic_holdout_metrics=logistic_holdout_metrics,
