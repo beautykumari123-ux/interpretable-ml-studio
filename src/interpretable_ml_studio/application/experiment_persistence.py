@@ -6,6 +6,10 @@ from interpretable_ml_studio.application.experiment_record import ExperimentReco
 from interpretable_ml_studio.infrastructure.repositories.experiment_repository import (
     ExperimentRepository,
 )
+from interpretable_ml_studio.problems.employee_attrition.hyperparameters import (
+    DECISION_TREE_HYPERPARAMETERS,
+    LOGISTIC_HYPERPARAMETERS,
+)
 
 EMPLOYEE_ATTRITION_PROBLEM_ID = "employee_attrition"
 
@@ -24,70 +28,42 @@ def save_attrition_experiments(
     fold_count: int,
 ) -> list[int]:
     repository.ensure_schema()
-    saved_ids: list[int] = []
-
-    saved_ids.append(
-        repository.save(
-            ExperimentRecord(
-                problem_id=EMPLOYEE_ATTRITION_PROBLEM_ID,
-                algorithm="logistic_regression",
-                evaluation_type="holdout_test",
-                hyperparameters={
-                    "learning_rate": "0.1",
-                    "max_iterations": "3000",
-                },
-                metrics=logistic_holdout_metrics,
-                feature_insights=logistic_feature_insights,
-                train_size=train_size,
-                test_size=test_size,
-            )
-        )
-    )
-    saved_ids.append(
-        repository.save(
-            ExperimentRecord(
-                problem_id=EMPLOYEE_ATTRITION_PROBLEM_ID,
-                algorithm="decision_tree",
-                evaluation_type="holdout_test",
-                hyperparameters={
-                    "max_depth": "5",
-                    "min_samples_split": "10",
-                },
-                metrics=tree_holdout_metrics,
-                feature_insights=tree_feature_insights,
-                train_size=train_size,
-                test_size=test_size,
-            )
-        )
-    )
-    saved_ids.append(
-        repository.save(
-            ExperimentRecord(
-                problem_id=EMPLOYEE_ATTRITION_PROBLEM_ID,
-                algorithm="logistic_regression",
-                evaluation_type="k_fold_cv_mean",
-                hyperparameters={
-                    "learning_rate": "0.1",
-                    "max_iterations": "3000",
-                },
-                metrics=logistic_cv_metrics,
-                n_splits=fold_count,
-            )
-        )
-    )
-    saved_ids.append(
-        repository.save(
-            ExperimentRecord(
-                problem_id=EMPLOYEE_ATTRITION_PROBLEM_ID,
-                algorithm="decision_tree",
-                evaluation_type="k_fold_cv_mean",
-                hyperparameters={
-                    "max_depth": "5",
-                    "min_samples_split": "10",
-                },
-                metrics=tree_cv_metrics,
-                n_splits=fold_count,
-            )
-        )
-    )
-    return saved_ids
+    records = [
+        ExperimentRecord(
+            problem_id=EMPLOYEE_ATTRITION_PROBLEM_ID,
+            algorithm="logistic_regression",
+            evaluation_type="holdout_test",
+            hyperparameters=LOGISTIC_HYPERPARAMETERS.as_report_dict(),
+            metrics=logistic_holdout_metrics,
+            feature_insights=logistic_feature_insights,
+            train_size=train_size,
+            test_size=test_size,
+        ),
+        ExperimentRecord(
+            problem_id=EMPLOYEE_ATTRITION_PROBLEM_ID,
+            algorithm="decision_tree",
+            evaluation_type="holdout_test",
+            hyperparameters=DECISION_TREE_HYPERPARAMETERS.as_report_dict(),
+            metrics=tree_holdout_metrics,
+            feature_insights=tree_feature_insights,
+            train_size=train_size,
+            test_size=test_size,
+        ),
+        ExperimentRecord(
+            problem_id=EMPLOYEE_ATTRITION_PROBLEM_ID,
+            algorithm="logistic_regression",
+            evaluation_type="k_fold_cv_mean",
+            hyperparameters=LOGISTIC_HYPERPARAMETERS.as_report_dict(),
+            metrics=logistic_cv_metrics,
+            n_splits=fold_count,
+        ),
+        ExperimentRecord(
+            problem_id=EMPLOYEE_ATTRITION_PROBLEM_ID,
+            algorithm="decision_tree",
+            evaluation_type="k_fold_cv_mean",
+            hyperparameters=DECISION_TREE_HYPERPARAMETERS.as_report_dict(),
+            metrics=tree_cv_metrics,
+            n_splits=fold_count,
+        ),
+    ]
+    return repository.save_many(records)

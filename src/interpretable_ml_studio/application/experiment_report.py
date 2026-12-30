@@ -5,6 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from interpretable_ml_studio.problems.employee_attrition.hyperparameters import (
+    DECISION_TREE_HYPERPARAMETERS,
+    LOGISTIC_HYPERPARAMETERS,
+)
+
 
 @dataclass(frozen=True)
 class ModelEvaluationSection:
@@ -64,20 +69,14 @@ def build_experiment_report(
                 algorithm="Logistic Regression",
                 holdout_metrics=logistic_holdout_metrics,
                 cv_mean_metrics=logistic_cv_metrics,
-                hyperparameters={
-                    "learning_rate": "0.1",
-                    "max_iterations": "3000",
-                },
+                hyperparameters=LOGISTIC_HYPERPARAMETERS.as_report_dict(),
                 top_feature_insights=logistic_feature_insights,
             ),
             ModelEvaluationSection(
                 algorithm="Decision Tree",
                 holdout_metrics=tree_holdout_metrics,
                 cv_mean_metrics=tree_cv_metrics,
-                hyperparameters={
-                    "max_depth": "5",
-                    "min_samples_split": "10",
-                },
+                hyperparameters=DECISION_TREE_HYPERPARAMETERS.as_report_dict(),
                 top_feature_insights=tree_feature_insights,
             ),
         ),

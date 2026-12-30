@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path
 
 import pandas as pd
@@ -14,6 +14,7 @@ from interpretable_ml_studio.problems.employee_attrition.constants import (
 )
 from interpretable_ml_studio.problems.employee_attrition.feature_groups import (
     CATEGORICAL_FEATURE_COLUMNS,
+    NUMERIC_FEATURE_COLUMNS,
 )
 
 ReadLine = Callable[[str], str]
@@ -24,9 +25,16 @@ def feature_rows_from_row_index(
     row_index: int,
     *,
     include_target: bool,
+    allowed_indices: Collection[int] | None = None,
 ) -> pd.DataFrame:
     if row_index < 0 or row_index >= len(frame):
         raise ValueError(f"row-index must be between 0 and {len(frame) - 1}.")
+    if allowed_indices is not None and row_index not in set(allowed_indices):
+        raise ValueError(
+            f"row-index {row_index} is not in the holdout test split. "
+            "Use an index from the stratified 20% test set so --show-actual "
+            "reflects unseen data."
+        )
     row = frame.iloc[[row_index]].copy()
     if not include_target:
         row = row[list(FEATURE_COLUMNS)]
@@ -59,7 +67,14 @@ def validate_feature_dict(payload: dict[str, object]) -> dict[str, object]:
         raise ValueError(
             "Feature input is missing fields: " + ", ".join(missing)
         )
-    return {column: payload[column] for column in FEATURE_COLUMNS}
+    validated: dict[str, object] = {}
+    for column in FEATURE_COLUMNS:
+        value = payload[column]
+        if column in NUMERIC_FEATURE_COLUMNS:
+            validated[column] = _coerce_numeric(column, value)
+        else:
+            validated[column] = _coerce_categorical(column, value)
+    return validated
 
 
 def collect_employee_features(
@@ -78,11 +93,29 @@ def collect_employee_features(
     return features
 
 
+def _coerce_numeric(column: str, value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError(f"{column} must be a number, got {value!r}.")
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{column} must be a number, got {value!r}.") from error
+    if number != number:  # NaN check without importing math
+        raise ValueError(f"{column} must be a finite number.")
+    return number
+
+
+def _coerce_categorical(column: str, value: object) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{column} must be a non-empty string, got {value!r}.")
+    return value
+
+
 def _prompt_numeric(column: str, *, read_line: ReadLine) -> float:
     while True:
         raw = read_line(f"{column} (number): ").strip()
         try:
-            return float(raw)
+            return _coerce_numeric(column, raw)
         except ValueError:
             print("  Please enter a valid number.")
 

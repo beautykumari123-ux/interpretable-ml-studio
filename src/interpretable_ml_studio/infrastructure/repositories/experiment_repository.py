@@ -20,6 +20,8 @@ class ExperimentRepository(Protocol):
 
     def save(self, record: ExperimentRecord) -> int: ...
 
+    def save_many(self, records: list[ExperimentRecord]) -> list[int]: ...
+
 
 class InMemoryExperimentRepository:
     """Test double without a database server."""
@@ -36,6 +38,9 @@ class InMemoryExperimentRepository:
         self._next_id += 1
         self._records.append(record)
         return experiment_id
+
+    def save_many(self, records: list[ExperimentRecord]) -> list[int]:
+        return [self.save(record) for record in records]
 
     @property
     def records(self) -> list[ExperimentRecord]:
@@ -57,14 +62,27 @@ class MySqlExperimentRepository:
             connection.close()
 
     def save(self, record: ExperimentRecord) -> int:
+        return self.save_many([record])[0]
+
+    def save_many(self, records: list[ExperimentRecord]) -> list[int]:
+        """Persist all records in one transaction (all succeed or none)."""
+        if not records:
+            return []
         connection = self._connect()
         try:
-            experiment_id = self._insert_experiment(connection, record)
-            self._insert_hyperparameters(connection, experiment_id, record.hyperparameters)
-            self._insert_metrics(connection, experiment_id, record.metrics)
-            self._insert_feature_insights(connection, experiment_id, record.feature_insights)
+            saved_ids: list[int] = []
+            for record in records:
+                experiment_id = self._insert_experiment(connection, record)
+                self._insert_hyperparameters(
+                    connection, experiment_id, record.hyperparameters
+                )
+                self._insert_metrics(connection, experiment_id, record.metrics)
+                self._insert_feature_insights(
+                    connection, experiment_id, record.feature_insights
+                )
+                saved_ids.append(experiment_id)
             connection.commit()
-            return experiment_id
+            return saved_ids
         except Exception:
             connection.rollback()
             raise

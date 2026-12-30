@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+import pandas as pd
+
 from interpretable_ml_studio.application.attrition_predict_workflow import (
     predict_attrition_holdout,
 )
@@ -17,7 +19,10 @@ from interpretable_ml_studio.application.employee_feature_input import (
     feature_rows_from_row_index,
     validate_feature_dict,
 )
-from interpretable_ml_studio.application.holdout_training import train_holdout_classifier
+from interpretable_ml_studio.application.holdout_training import (
+    holdout_test_row_indices,
+    train_holdout_classifier,
+)
 from interpretable_ml_studio.infrastructure.dataset_loader import (
     load_and_validate_employee_attrition_csv,
 )
@@ -78,7 +83,10 @@ def _parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     source.add_argument(
         "--row-index",
         type=int,
-        help="Predict using one row from the CSV by zero-based index.",
+        help=(
+            "Predict using one holdout-test CSV row (zero-based original index). "
+            "Training-split indices are rejected so --show-actual stays fair."
+        ),
     )
     source.add_argument(
         "--features-json",
@@ -107,6 +115,7 @@ def _resolve_feature_rows(
             frame,
             arguments.row_index,
             include_target=arguments.show_actual,
+            allowed_indices=holdout_test_row_indices(frame),
         )
     if arguments.features_json is not None:
         return feature_rows_from_json_file(arguments.features_json)

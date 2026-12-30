@@ -15,8 +15,14 @@ Place the CSV in `data/raw/` before running:
 python -m interpretable_ml_studio
 ```
 
+Do **not** commit the CSV into the repository. Keep it local (or redistribute only under the dataset license). If an older branch commit still contains the file blob, rewrite history with `git filter-repo` / BFG before merging to `main`, or confirm redistribution is allowed.
+
 ## Preprocessing (18 → model matrix)
 
-`AttritionPreprocessor` z-scores 16 numeric features and one-hot encodes `OverTime` and
-`BusinessTravel`. The smoke CLI fits on the full dataset for convenience; training code must
-`fit` on the train split only to avoid leakage.
+`AttritionPreprocessor` z-scores 16 numeric features and drop-first one-hot encodes
+`OverTime` and `BusinessTravel`, plus an explicit `__unknown__` bucket for levels
+absent from the fit split. Non-finite numeric values are rejected.
+
+The training CLI (`python -m interpretable_ml_studio`) fits the preprocessor on the
+**train split only**, then evaluates holdout metrics on the held-out test rows and
+runs stratified K-fold CV on the **training frame only**.
